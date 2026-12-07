@@ -383,7 +383,7 @@ def _cfo(plan, fcst, t) -> str:
         lines.append(f"- SLA attained {t('SLA attained (optimised)', _pct(k['sla_attained_pct']), so)} "
                      f"(target {t('SLA target', _pct(plan['rules']['sla_pct'], 0), 'Planning rules')}); billable "
                      f"utilisation {t('Billable utilisation', _pct(k['billable_util_pct']), so)}.")
-    lines.append(f"- Coverage {t('Coverage of required hours', _pct(k['coverage_pct']), so)}; peak hours short "
+    lines.append(f"- Shift fill rate {t('Shift fill rate (required staff-hours covered)', _pct(k['coverage_pct']), so)}; peak hours short "
                  f"{t('Peak staff-hours short (static)', _h(imp['peak_short_base']), sk)} → "
                  f"{t('Peak staff-hours short (optimised)', _h(imp['peak_short_opt']), sk)}.")
     bias_txt = "{:+.1f}%".format(bt["bias"])

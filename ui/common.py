@@ -8,6 +8,10 @@ import pandas as pd
 import streamlit as st
 
 from engine.claude_brief import setting
+from engine.rota import FILL_RATE_MIN
+
+FILL_HELP = (f"Share of the week's required staff-hours the rota covers, with own staff plus agency cover. "
+             f"The optimiser never plans below {FILL_RATE_MIN:.0%}.")
 
 APP = "ShiftSense"
 TAGLINE = ("Forecast demand, build the cheapest legal rota, and show the CFO the savings: "
@@ -34,7 +38,8 @@ CSS = f"""
   .ss-by a {{color:{COBALT}; text-decoration:none; font-weight:600;}}
   .ss-impact {{border:1px solid #A7F3D0; background:#ECFDF5; border-radius:12px; padding:14px 18px; margin:6px 0 14px 0;}}
   .ss-impact .h {{font-size:0.8rem; color:#047857; font-weight:700; text-transform:uppercase; letter-spacing:.05em;}}
-  .ss-impact .row {{display:flex; flex-wrap:wrap; gap:10px 28px; margin-top:6px;}}
+  .ss-impact .row {{display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:10px 18px;
+                   margin-top:6px;}}
   .ss-impact .k {{font-size:0.78rem; color:{SLATE};}}
   .ss-impact .v {{font-size:1.35rem; font-weight:700; color:{INK}; font-variant-numeric:tabular-nums;}}
   .ss-impact .s {{font-size:0.78rem; color:{SLATE};}}
@@ -103,8 +108,10 @@ def impact_banner(imp: dict, region, extra: str = "") -> None:
          f"{imp['base_ot_hours']:.0f} h → {imp['opt_ot_hours']:.0f} h"),
         ("Understaffed peak hours", f"−{imp['peak_short_reduction_pct']:.0f}%" if imp["peak_short_base"] > 0 else "0 → 0",
          f"{imp['peak_short_base']:.0f} → {imp['peak_short_opt']:.0f} staff-hours"),
-        ("Compliance violations resolved", f"{imp['violations_resolved']}",
+        ("Violations resolved", f"{imp['violations_resolved']}",
          f"{imp['violations_base']} → {imp['violations_opt']} rule failures"),
+        ("Shift fill rate", f"{imp['coverage_opt']:.1f}%",
+         f"{imp['coverage_base']:.1f}% → {imp['coverage_opt']:.1f}% · min {FILL_RATE_MIN:.0%}"),
     ]
     body = "".join(f"<div><div class='k'>{k}</div><div class='v'>{v}</div><div class='s'>{s}</div></div>"
                    for k, v, s in tiles)

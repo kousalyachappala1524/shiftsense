@@ -26,20 +26,20 @@ The region and industry are in the sidebar and in the URL, so a link opens the r
 
 Optimised rota vs the static copied-forward rota, same week (w/c 7 Dec 2026), same staff, same rules:
 
-| View | Site | Saved / week | Annualised | Overtime removed | Short peak hours | Rule failures |
-|---|---|---|---|---|---|---|
-| India · Retail | Hyderabad – Jubilee Hills | ₹12,152 (8.0%) | ₹6.32 L | 28 h | 0 → 0 | 22 → 0 |
-| UK · Retail | London – Covent Garden | £1,459 (16.1%) | £75,866 | 54 h | 5 → 4 | 2 → 0 |
-| India · GCC | Hyderabad – Finance Ops | ₹41,970 (7.6%) | ₹21.82 L | 32 h | 38 → 0 | 52 → 0 |
-| UK · GCC | Glasgow – Finance Ops | £1,866 (13.6%) | £97,025 | 75 h | 12 → 3 | 0 → 0 |
+| View | Site | Saved / week | Annualised | Overtime removed | Short peak hours | Rule failures | Shift fill rate |
+|---|---|---|---|---|---|---|---|
+| India · Retail | Hyderabad – Jubilee Hills | ₹12,152 (8.0%) | ₹6.32 L | 28 h | 0 → 0 | 22 → 0 | 99.2% → 100.0% |
+| UK · Retail | London – Covent Garden | £1,423 (15.7%) | £73,996 | 54 h | 5 → 3 | 2 → 0 | 96.4% → 99.4% |
+| India · GCC | Hyderabad – Finance Ops | ₹41,970 (7.6%) | ₹21.82 L | 32 h | 38 → 3 | 52 → 0 | 94.1% → 99.5% |
+| UK · GCC | Glasgow – Finance Ops | £1,866 (13.6%) | £97,020 | 75 h | 12 → 3 | 0 → 0 | 97.0% → 99.4% |
 
-Across all 48 demo site-weeks (4 views × 3 sites × 4 weeks) the average saving is 4.0–11.1% of weekly labour cost by view, and 938 rule failures in the static rotas go to 0.
+Across all 48 demo site-weeks (4 views × 3 sites × 4 weeks) the average saving is 4.0–11.3% of weekly labour cost by view, 938 rule failures in the static rotas go to 0, and the **shift fill rate** (share of required staff-hours covered) is **95% or more in every site-week, 99%+ on average**, against as low as 80.9% for the static rotas. 95% is a hard rule in the optimiser, not a lucky outcome.
 
 ## The tabs
 
 | Tab | What it shows |
 |---|---|
-| **Overview** | Optimisation Impact Banner (saved per week and ×52, overtime hours eliminated, understaffed peak reduction, compliance violations resolved), KPIs, cost vs budget by day, downloads |
+| **Overview** | Optimisation Impact Banner (saved per week and ×52, overtime hours eliminated, understaffed peak reduction, compliance violations resolved, shift fill rate), KPIs, cost vs budget by day, downloads |
 | **Forecast** | Hourly forecast with learned event uplifts (Diwali, Black Friday, year-end close…), a 4-week back-test with **MAPE, WAPE and bias %**, and a plain-English note on why WAPE and bias matter more than MAPE for staffing |
 | **Rota** | Impact banner, scheduled vs required heatmap, a shift timeline per day (own staff and agency), the person × day grid, the static rota for comparison |
 | **KPIs** | Static vs optimised side by side; daily cost, budget and labour % |
@@ -62,9 +62,9 @@ Downloads: **Rota (CSV)** including agency rows, **Executive Weekly Brief (HTML)
 
 1. **Demand → requirement.** Retail: visitors forecast ÷ visitors one person serves per hour, never below the floor team. GCC: tickets forecast → **Erlang C** for the SLA target (e.g. 85% picked up in time) with AHT and shrinkage.
 2. **Mixed-integer optimisation** (SciPy `milp`, HiGHS). One binary per person × day × shift template (start hour, 4–10 h, unpaid break) plus integer agency/flex shifts (4, 5 or 6 h, up to 2 per slot).
-   - **Hard:** floor team every open hour, key-holder at open and close, weekly cap (UK 48 h, 55 h for opted-out staff; India 48 h), daily limit by state (India) or policy (UK), 11 h rest, one day off in 7, availability, one shift a day.
+   - **Hard:** a **shift fill rate of at least 95%** (no more than 5% of the week's required staff-hours uncovered, counting own staff and agency), floor team every open hour, key-holder at open and close, weekly cap (UK 48 h, 55 h for opted-out staff; India 48 h), daily limit by state (India) or policy (UK), 11 h rest, one day off in 7, availability, one shift a day.
    - **Soft (priced):** demand above the floor team (3× the average rate per short staff-hour), overtime and its premium (UK policy 1.5×, India statutory 2×), GCC shift differentials (evening and weekend premiums), idle cover, keeping contracted staff near their hours, a second weekend day for the same person.
-   - **Fallbacks:** if the hard rules can't all be met, the floor and key-holder rules are softened ("MILP (relaxed)"); if the solver fails, a greedy builder runs. The page never shows a traceback.
+   - **Fallbacks:** if the hard rules can't all be met (say too few people and agency switched off), the fill-rate, floor and key-holder rules are softened ("MILP (relaxed)") and the page says so; if the solver fails, a greedy builder runs. The page never shows a traceback.
 3. **Baseline.** The static rota: each person on a fixed early/late pattern at contract hours, ignoring the forecast, with gaps patched by overtime. Both rotas go through the same cost and compliance evaluation (`engine/evaluate.py`), so the banner compares like with like.
 
 ## Architecture
@@ -111,7 +111,7 @@ workforce-copilot/
 │   ├── precompute_rotas.py solve the 48 demo site-weeks offline (25 s limit each)
 │   └── keep_awake.py       wake the public demo and warm all four views
 ├── sample_data/            precomputed rotas, saved UK AI example, UK demo rota
-└── tests/                  139 pytest tests
+└── tests/                  140 pytest tests
 ```
 
 ### Why the first screen is fast
@@ -182,7 +182,7 @@ pytest -q
 python -m pyflakes app.py ui engine config tests scripts
 ```
 
-The 139 tests cover the forecast back-test, Erlang C against a textbook value, every hard rule on every stored rota, that the optimised rota beats the baseline, that stored rotas match a fresh solve's inputs, live re-solves and fallbacks, the compliance audit catching a bad rota, zero drift between the AI Analyst text and its Data Trace, the What-If breakeven, HTML brief escaping, all four views × every tab × every analyst button through Streamlit's AppTest, the Claude model fallback, and the UK checker (NI boundaries, minimum-wage bands, overnight and clock-change shifts, imports, optimiser fairness, audit pack).
+The 140 tests cover the forecast back-test, Erlang C against a textbook value, every hard rule (including the 95% fill rate) on each view's demo rota, a 40% demand spike still filled to 95%+ with agency cover, that the optimised rota beats the baseline, that stored rotas match a fresh solve's inputs, live re-solves and fallbacks, the compliance audit catching a bad rota, zero drift between the AI Analyst text and its Data Trace, the What-If breakeven, HTML brief escaping, all four views × every tab × every analyst button through Streamlit's AppTest, the Claude model fallback, and the UK checker (NI boundaries, minimum-wage bands, overnight and clock-change shifts, imports, optimiser fairness, audit pack).
 
 ### After changing the solver, rules or demo data
 
@@ -248,4 +248,4 @@ Files are processed in memory for the session only.
 
 ### Portfolio blurb (copy-paste)
 
-> **ShiftSense** is a live workforce-planning copilot I built in Python (SciPy MILP, Streamlit, Claude API) that forecasts hourly demand and builds the lowest-cost rota that obeys India's Labour Codes or the UK's Working Time Regulations, for fashion stores and GCC shared-services pods. On its synthetic demo data the optimised rota cuts weekly labour cost by 4–11% against the usual copied-forward rota (£1,459 a week, about £75,900 a year, for one London store) and takes 938 rule failures across 48 site-weeks down to zero.
+> **ShiftSense** is a live workforce-planning copilot I built in Python (SciPy MILP, Streamlit, Claude API) that forecasts hourly demand and builds the lowest-cost rota that obeys India's Labour Codes or the UK's Working Time Regulations, for fashion stores and GCC shared-services pods. On its synthetic demo data the optimised rota cuts weekly labour cost by 4–11% against the usual copied-forward rota (£1,423 a week, about £74,000 a year, for one London store), keeps a 95%+ shift fill rate (99%+ on average) and takes 938 rule failures across 48 site-weeks down to zero.

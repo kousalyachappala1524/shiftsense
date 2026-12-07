@@ -70,7 +70,7 @@ def week_forecast(fcst: dict, week_start: pd.Timestamp) -> pd.DataFrame:
     return p[(p["date"] >= week_start) & (p["date"] < week_start + pd.Timedelta(days=7))]
 
 
-MODEL_VERSION = "2026-12-07.1"  # bump when the MILP formulation changes: stored rotas are then ignored
+MODEL_VERSION = "2026-12-07.2"  # bump when the MILP formulation changes: stored rotas are then ignored
 CACHE_FILE = Path(__file__).resolve().parent.parent / "sample_data" / "precomputed_rotas.json"
 LIVE_TIME_LIMIT = 4.0
 OFFLINE_TIME_LIMIT = 25.0

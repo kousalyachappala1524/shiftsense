@@ -12,7 +12,7 @@ from engine.evaluate import RULES
 from engine.synth import UploadError
 
 from . import ai_panel, charts, data
-from .common import badges, impact_banner
+from .common import FILL_HELP, FILL_RATE_MIN, badges, impact_banner
 
 
 
@@ -111,8 +111,9 @@ def overview(p: dict, fcst: dict) -> None:
         c[2].metric("SLA attained", f"{k['sla_attained_pct']:.1f}%", f"target {p['rules']['sla_pct']:.0f}%",
                     delta_color="off", delta_arrow="off")
     else:
-        c[2].metric("Coverage of required hours", f"{k['coverage_pct']:.1f}%",
-                    f"{k['understaffed_hours']:.0f} staff-hours short", delta_color="off", delta_arrow="off")
+        c[2].metric("Shift fill rate", f"{k['coverage_pct']:.1f}%",
+                    f"{k['understaffed_hours']:.0f} staff-hours short", delta_color="off", delta_arrow="off",
+                    help=FILL_HELP)
     bt = fcst["backtest"]["daily_volume"]
     c[3].metric("Forecast error (WAPE)", f"{bt['wape']:.1f}%", f"bias {bt['bias']:+.1f}%", delta_color="off", delta_arrow="off")
     left, right = st.columns([3, 2])
@@ -127,7 +128,8 @@ def overview(p: dict, fcst: dict) -> None:
             f"staff-hours ({m.industry.unit} forecast → {'Erlang C' if m.industry.code == 'gcc' else 'staffing standard'}"
             " → hourly need).\n"
             f"- Optimiser: {solver_line(res)}\n"
-            f"- Hard rules: floor team every hour, key-holder at open and close, {m.region.weekly_cap:g}h weekly cap"
+            f"- Hard rules: at least {FILL_RATE_MIN:.0%} shift fill rate, floor team every hour, key-holder at open "
+            f"and close, {m.region.weekly_cap:g}h weekly cap"
             f"{' (opt-out staff to ' + format(m.region.opt_out_cap, 'g') + 'h)' if m.region.opt_out_allowed else ''}, "
             f"{m.region.min_rest:g}h rest, shift lengths and availability.\n"
             + (f"- Agency / flex: {k['flex_hours']:.0f} h ({fmt(k['flex_cost'])}).\n" if k.get("flex_hours") else "")
@@ -253,7 +255,7 @@ def kpi_tab(p: dict) -> None:
             ("Overtime hours", f"{b['ot_hours']:.0f}", f"{o['ot_hours']:.0f}"),
             ("Overtime premium pay", fmt(b["premium_pay"]), fmt(o["premium_pay"])),
             ("Agency / flex cost", fmt(b.get("flex_cost", 0)), fmt(o.get("flex_cost", 0))),
-            ("Coverage of required hours", f"{b['coverage_pct']:.1f}%", f"{o['coverage_pct']:.1f}%"),
+            ("Shift fill rate (required staff-hours covered)", f"{b['coverage_pct']:.1f}%", f"{o['coverage_pct']:.1f}%"),
             ("Understaffed staff-hours", f"{b['understaffed_hours']:.0f}", f"{o['understaffed_hours']:.0f}"),
             ("…of which in peak hours", f"{b['understaffed_peak_hours']:.0f}", f"{o['understaffed_peak_hours']:.0f}"),
             ("Contract utilisation", f"{b['utilisation_pct']:.0f}%", f"{o['utilisation_pct']:.0f}%"),

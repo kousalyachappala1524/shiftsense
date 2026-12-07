@@ -53,6 +53,7 @@ def test_optimised_rota_obeys_every_hard_rule(plans, key):
         a = p["people"][r.e].avail[r.day_idx]
         assert a and a[0] <= r.start and r.end <= a[1]
     assert (p["opt"]["sched"][week.mask] >= p["rules"]["min_staff"]).all()  # floor team every open hour
+    assert p["opt"]["kpis"]["coverage_pct"] >= 100 * rota.FILL_RATE_MIN - 1e-9  # shift fill rate
     for d, w in enumerate(week.windows):  # key-holder opens and closes
         if w:
             day = sh[(sh["day_idx"] == d) & sh["lead"]]
@@ -103,6 +104,29 @@ def test_live_solve_and_fallbacks(plans):
     assert relaxed.method in ("MILP (relaxed)", "Greedy fallback")
     g = rota.greedy(p["req"], week, people, m, p["rules"]["daily_limit"])
     assert g.method == "Greedy fallback" and len(g.assign)
+
+
+def _fill_rate(res, people, week, m, req) -> float:
+    sh = ev.to_shifts(res, people, week, m)
+    sched = ev.grid(sh, week) if len(sh) else np.zeros_like(req)
+    if res.flex is not None:
+        for d, s, t, n in res.flex[["d", "start", "end", "count"]].itertuples(index=False):
+            sched[int(d), int(s) - week.h0:int(t) - week.h0] += int(n)
+    return float(np.minimum(sched, req).sum()) / float(req.sum())
+
+
+def test_fill_rate_minimum_holds_under_a_demand_spike(plans):
+    """A 40% demand spike is met with agency cover rather than left short: fill rate stays >= 95%."""
+    p = plans["uk-retail"][0]
+    m, week, people, dl = p["market"], p["week"], p["people"], p["rules"]["daily_limit"]
+    spike = np.where(week.mask, np.ceil(p["req"] * 1.4), 0).astype(p["req"].dtype)
+    res = rota.optimise(spike, p["floor"], week, people, m, dl, time_limit=6, flex_rate=m.flex_rate)
+    assert res.method in ("MILP (optimal)", "MILP (best found in time limit)")
+    assert _fill_rate(res, people, week, m, spike) >= rota.FILL_RATE_MIN - 1e-9
+    # Without agency the same team can't reach 95%: the rule is softened and the page says so.
+    short = rota.optimise(spike * 2, p["floor"], week, people, m, dl, time_limit=3, flex_rate=None)
+    assert short.method in ("MILP (relaxed)", "Greedy fallback")
+    assert short.method != "MILP (relaxed)" or "fill rate" in short.note
 
 
 def test_compliance_audit_flags_a_bad_rota(plans):

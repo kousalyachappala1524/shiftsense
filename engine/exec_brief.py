@@ -55,7 +55,7 @@ def build(plan: dict, fcst: dict, actions_md: str | None = None, generated: str 
     tiles = [("Labour cost", fmt(k["labour_cost"])),
              ("vs budget", ("+" if k["budget_variance"] > 0 else "") + fmt(k["budget_variance"])),
              (f"Labour % of {ind.revenue_label.lower()}", f"{k['labour_pct']:.1f}%"),
-             ("Coverage of need", f"{k['coverage_pct']:.1f}%")]
+             ("Shift fill rate", f"{k['coverage_pct']:.1f}%")]
     if ind.code == "gcc":
         tiles[3] = ("SLA attained", f"{k['sla_attained_pct']:.1f}%")
     tiles += [("Overtime hours", f"{k['ot_hours']:.0f} h"), ("Rule failures", f"{k['violations']}"),

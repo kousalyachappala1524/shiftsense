@@ -8,6 +8,8 @@ Optimiser (scipy.optimize.milp, HiGHS). One binary per (person, day, shift templ
              and the largest number of weekend shifts any one person gets (fair weekends).
   Hard constraints
     - floor team on every open hour (min staff), key-holder / lead opening and closing every day
+    - shift fill rate of at least 95%: no more than 5% of the week's required staff-hours uncovered
+      (own staff plus agency cover)
     - weekly paid-hours cap (48; UK staff with a signed opt-out up to their own cap)
     - shift length and daily paid hours within the limits (no double-time days are planned)
     - 11 hours' rest between finishing one day and starting the next
@@ -15,8 +17,9 @@ Optimiser (scipy.optimize.milp, HiGHS). One binary per (person, day, shift templ
 Contracted hours are paid whether or not they are rostered, so the cost the optimiser can change is
 the pay above contract (plain time, then the overtime premium, then double time) and differentials.
 
-If the model is infeasible (e.g. no key-holder available on a day), it is re-solved with the floor
-and key-holder rules softened; if that fails too, a fast greedy heuristic builds the rota.
+If the model is infeasible (e.g. no key-holder available on a day, or too few people and no agency to
+reach 95% fill), it is re-solved with the floor, key-holder and fill-rate rules softened; if that fails
+too, a fast greedy heuristic builds the rota.
 
 Baseline ("copied-forward rota"): every person works their contract on a fixed early/late pattern
 that ignores the forecast, then the manager patches peak gaps by extending shifts or calling people
@@ -36,6 +39,7 @@ from .staffing import Week
 from .synth import parse_window
 
 UNDER_PENALTY = 3.0  # x average hourly rate per uncovered staff-hour of demand
+FILL_RATE_MIN = 0.95  # share of the week's required staff-hours the rota must cover (hard rule)
 IDLE_PENALTY = 0.05
 UTIL_BAND = 0.90
 UNDER_UTIL_PENALTY = 0.30
@@ -155,7 +159,8 @@ def optimise(req: np.ndarray, floor: np.ndarray, week: Week, people: list[Person
             res = _solve(req, floor, week, people, market, cand, True, time_limit, flex_rate)
             if res is not None:
                 res.method = "MILP (relaxed)"
-                res.note = "Floor team or key-holder rules could not all be met; they were softened."
+                res.note = (f"The {FILL_RATE_MIN:.0%} shift fill rate, floor team or key-holder rules could not all be "
+                            "met with this team and the agency limit; they were softened.")
     except Exception as e:  # noqa: BLE001 - never let a solver problem break the page
         return greedy(req, week, people, market, daily_limit, t0, f"Solver error ({type(e).__name__}); greedy fallback used.")
     if res is None:
@@ -244,6 +249,8 @@ def _solve(req, floor, week, people, market, cand, soft: bool, time_limit: float
         js = by_cell.get(ci, [])
         add(js + [ix_u + ci], [1.0] * (len(js) + 1), req_c[ci], np.inf)
         add(js + [ix_v + ci], [1.0] * len(js) + [-1.0], -np.inf, req_c[ci])
+    if not soft:  # shift fill rate: uncovered staff-hours at most (1 - FILL_RATE_MIN) of the week's need
+        add(list(range(ix_u, ix_v)), [1.0] * nC, -np.inf, (1 - FILL_RATE_MIN) * float(req_c.sum()))
     # 3. key-holder / lead opens and closes every open day
     lead = np.array([people[e].lead for e in e_arr])
     k = 0
