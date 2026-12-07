@@ -111,7 +111,7 @@ workforce-copilot/
 │   ├── precompute_rotas.py solve the 48 demo site-weeks offline (25 s limit each)
 │   └── keep_awake.py       wake the public demo and warm all four views
 ├── sample_data/            precomputed rotas, saved UK AI example, UK demo rota
-└── tests/                  140 pytest tests
+└── tests/                  141 pytest tests
 ```
 
 ### Why the first screen is fast
@@ -182,7 +182,7 @@ pytest -q
 python -m pyflakes app.py ui engine config tests scripts
 ```
 
-The 140 tests cover the forecast back-test, Erlang C against a textbook value, every hard rule (including the 95% fill rate) on each view's demo rota, a 40% demand spike still filled to 95%+ with agency cover, that the optimised rota beats the baseline, that stored rotas match a fresh solve's inputs, live re-solves and fallbacks, the compliance audit catching a bad rota, zero drift between the AI Analyst text and its Data Trace, the What-If breakeven, HTML brief escaping, all four views × every tab × every analyst button through Streamlit's AppTest, the Claude model fallback, and the UK checker (NI boundaries, minimum-wage bands, overnight and clock-change shifts, imports, optimiser fairness, audit pack).
+The 141 tests cover the forecast back-test, Erlang C against a textbook value, every hard rule (including the 95% fill rate) on each view's demo rota, a 40% demand spike still filled to 95%+ with agency cover, that the optimised rota beats the baseline, that stored rotas match a fresh solve's inputs (with a key that is the same on Windows and Linux), live re-solves and fallbacks, the compliance audit catching a bad rota, zero drift between the AI Analyst text and its Data Trace, the What-If breakeven, HTML brief escaping, all four views × every tab × every analyst button through Streamlit's AppTest, the Claude model fallback, and the UK checker (NI boundaries, minimum-wage bands, overnight and clock-change shifts, imports, optimiser fairness, audit pack).
 
 ### After changing the solver, rules or demo data
 

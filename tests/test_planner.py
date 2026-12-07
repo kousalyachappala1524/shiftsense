@@ -85,6 +85,20 @@ def test_stored_rotas_match_todays_inputs():
     assert not missing, f"Re-run scripts/precompute_rotas.py: {missing[:5]}"
 
 
+def test_solve_key_is_the_same_on_windows_and_linux(plans, monkeypatch):
+    """pandas ends CSV lines with os.linesep; if the key depended on it, Streamlit Cloud (Linux) would never
+    find the rotas precomputed on Windows and every demo view would be solved live."""
+    import os
+    p = plans["uk-retail"][0]
+    staff = synth.generate_staff(p["market"]).query("site_id == @p['site'].site_id").reset_index(drop=True)
+    keys = []
+    for sep in ("\r\n", "\n"):
+        monkeypatch.setattr(os, "linesep", sep)
+        keys.append(planner.solve_key(p["market"], p["site"], p["week_start"], p["req"], p["floor"], staff,
+                                      p["rules"], p["market"].flex_rate))
+    assert keys[0] == keys[1] == p["solve_key"]
+
+
 def test_budget_slider_does_not_force_a_resolve(plans):
     p = plans["india-retail"][0]
     rules = dict(p["rules"], labour_target_pct=20.0)

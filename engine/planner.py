@@ -98,7 +98,9 @@ def solve_key(market: Market, site, week_start, req, floor, staff: pd.DataFrame,
     h = hashlib.sha256()
     for part in (MODEL_VERSION, market.key, site.site_id, f"{pd.Timestamp(week_start):%Y-%m-%d}",
                  json.dumps({k: float(rules[k]) for k in SOLVER_RULES}), repr(flex_rate),
-                 staff.to_csv(index=False, float_format="%.4f")):
+                 # lineterminator fixed: pandas defaults to os.linesep, which would give Windows and Linux
+                 # (Streamlit Cloud) different keys for the same staff table
+                 staff.to_csv(index=False, float_format="%.4f", lineterminator="\n")):
         h.update(part.encode("utf-8") + b"|")
     h.update(np.ascontiguousarray(req, dtype=np.int64).tobytes())
     h.update(np.ascontiguousarray(floor, dtype=np.int64).tobytes())
