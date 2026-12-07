@@ -4,6 +4,11 @@ Everything slow is wrapped in st.cache_data(show_spinner=False), keyed by short 
 site id, data id, week, rules), so a cold visitor waits only for the site and week they open and every
 later click is served from cache. Big objects go in through underscore-prefixed arguments, which
 Streamlit doesn't hash.
+
+st.cache_data keys on a cached function's own source and arguments, not on the code it calls, so every
+cached function here also takes CODE_VERSION, a hash of the engine, config and stored rotas. A push that
+changes any of them then builds fresh plans at once instead of serving ones made by the old code until
+the app restarts (the keep-awake job means it rarely does).
 """
 
 from __future__ import annotations
@@ -11,6 +16,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import io
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -18,6 +24,19 @@ import streamlit as st
 
 from config.markets import DAYS, MARKETS, Market
 from engine import planner, synth
+
+
+def _code_version(root: Path = Path(__file__).resolve().parent.parent) -> str:
+    files = sorted([*root.glob("engine/*.py"), *root.glob("config/*.py"),
+                    *root.glob(f"sample_data/{planner.CACHE_FILE.name}")])
+    h = hashlib.sha256()
+    for f in files:
+        if f.is_file():
+            h.update(f.name.encode() + b"|" + f.read_bytes())
+    return h.hexdigest()[:12]
+
+
+CODE_VERSION = _code_version()
 
 
 @dataclasses.dataclass
@@ -30,13 +49,13 @@ class Dataset:
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def _demo(mkey: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _demo(mkey: str, ver: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     m = MARKETS[mkey]
     return synth.generate_history(m), synth.generate_staff(m)
 
 
 def demo_dataset(mkey: str) -> Dataset:
-    hist, staff = _demo(mkey)
+    hist, staff = _demo(mkey, CODE_VERSION)
     return Dataset("demo", MARKETS[mkey], hist, staff)
 
 
@@ -57,7 +76,7 @@ def _infer_windows(df: pd.DataFrame) -> tuple:
 
 
 @st.cache_data(show_spinner=False, max_entries=6)
-def _uploaded(mkey: str, demand_hash: str, staff_hash: str, _demand: bytes, _staff: bytes | None):
+def _uploaded(mkey: str, demand_hash: str, staff_hash: str, ver: str, _demand: bytes, _staff: bytes | None):
     m = MARKETS[mkey]
     demand = synth.clean_demand(pd.read_csv(io.BytesIO(_demand)), m)
     sites, notes = [], []
@@ -88,7 +107,7 @@ def _uploaded(mkey: str, demand_hash: str, staff_hash: str, _demand: bytes, _sta
 def uploaded_dataset(mkey: str, demand: bytes, staff: bytes | None) -> Dataset:
     dh = hashlib.sha256(demand).hexdigest()[:16]
     sh = hashlib.sha256(staff).hexdigest()[:16] if staff else "none"
-    m2, hist, st_df, note = _uploaded(mkey, dh, sh, demand, staff)
+    m2, hist, st_df, note = _uploaded(mkey, dh, sh, CODE_VERSION, demand, staff)
     return Dataset(f"up-{dh}-{sh}", m2, hist, st_df, note)
 
 
@@ -101,24 +120,26 @@ def site_staff(ds: Dataset, site_id: str) -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner=False, max_entries=48)
-def _forecast(mkey: str, data_id: str, site_id: str, _ds: Dataset) -> dict:
+def _forecast(mkey: str, data_id: str, site_id: str, ver: str, _ds: Dataset) -> dict:
     return planner.forecast_site(_ds.history, _ds.market, site_of(_ds, site_id))
 
 
 def forecast(ds: Dataset, site_id: str) -> dict:
-    return _forecast(ds.market.key, ds.data_id, site_id, ds)
+    return _forecast(ds.market.key, ds.data_id, site_id, CODE_VERSION, ds)
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
-def _plan(mkey: str, data_id: str, site_id: str, week: str, rules_t: tuple, use_flex: bool, _ds: Dataset) -> dict:
+def _plan(mkey: str, data_id: str, site_id: str, week: str, rules_t: tuple, use_flex: bool, ver: str,
+          _ds: Dataset) -> dict:
     site = site_of(_ds, site_id)
-    fcst = _forecast(mkey, data_id, site_id, _ds)
+    fcst = _forecast(mkey, data_id, site_id, ver, _ds)
     return planner.plan_week(_ds.market, site, fcst, site_staff(_ds, site_id), pd.Timestamp(week), dict(rules_t),
                              use_flex=use_flex)
 
 
 def plan(ds: Dataset, site_id: str, week: pd.Timestamp, rules: dict, use_flex: bool) -> dict:
-    return _plan(ds.market.key, ds.data_id, site_id, f"{week:%Y-%m-%d}", tuple(sorted(rules.items())), use_flex, ds)
+    return _plan(ds.market.key, ds.data_id, site_id, f"{week:%Y-%m-%d}", tuple(sorted(rules.items())), use_flex,
+                 CODE_VERSION, ds)
 
 
 # ------------------------------------------------------------------ downloads
