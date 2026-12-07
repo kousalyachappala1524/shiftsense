@@ -1,108 +1,150 @@
-# ShiftSense: AI Workforce Planning Copilot
+# ShiftSense: Workforce Planning Copilot
 
-**ShiftSense plans and checks retail rotas. India mode forecasts demand and builds a rule-compliant rota; UK mode reads a real rota export and finds Working Time breaches, minimum-wage gaps and avoidable Employer NI and overtime cost, before the rota is published.**
+**ShiftSense forecasts hourly demand, builds the lowest-cost rota that obeys the working-time rules, and shows the CFO what it saves against the rota most teams actually publish: last week's, copied forward and patched with overtime.**
 
-Built for store managers, HR operations and workforce management (WFM) teams who still plan staffing in spreadsheets.
+Two regions (India ₹ · Labour Codes 2025, UK £ · Working Time Regulations 1998) × two industries (Fashion Retail · 3 stores, GCC / Shared Services · 3 pods with SLA, AHT, shift differentials and billable utilisation). Built for HR operations and workforce-management teams who still plan in spreadsheets.
 
-![UK mode: cost by site, breaches and quick wins](docs/screenshots/6-uk-overview.jpg)
+![Overview: optimisation impact, KPIs and how the rota was built](docs/screenshots/1-overview.jpg)
 
-> Demo data is **synthetic**: a fictional retailer ("Loom & Lane") with 3 stores in India and 3 in the UK. No real company or employee data is used.
+> All demo businesses, people and figures are **synthetic**. No real company or employee data is used.
+> Illustrative workforce compliance check — not legal advice.
 
 ---
 
-## Two modes, one app
+## Open a view directly
 
-| | **India mode** (planner) | **UK mode** (rota checker) |
+The region and industry are in the sidebar and in the URL, so a link opens the right view:
+
+| | Fashion Retail | GCC / Shared Services |
 |---|---|---|
-| Question it answers | "What rota do we need next week?" | "Is the rota we're about to publish legal, and what does it really cost?" |
-| Input | Hourly footfall/sales history + staff list (CSV) or demo data | A rota export from Deputy, Planday or a spreadsheet (CSV/XLSX), or the one-click demo |
-| Rules | Labour Codes (in force since 21 Nov 2025): daily/weekly hours, state overtime caps, 2× overtime pay, women's night-work consent | Working Time Regulations, 2026/27 National Minimum Wage, 15% Employer NI, 12.07% irregular-hours holiday accrual, day-one SSP |
-| Output | Forecast, rota, coverage heatmap, KPIs, what-if, Labour Codes findings | Breaches with fixes, true cost per person and site, quick-win shift moves (£/week), audit pack |
-| Claude | Weekly report + "ask your workforce data" | Weekly Operations & Compliance Brief |
+| **India** | `?mode=india&industry=retail` | `?mode=india&industry=gcc` |
+| **UK** | `?mode=uk&industry=retail` | `?mode=uk&industry=gcc` |
 
-Switch with the toggle at the top. `?mode=uk` links straight to UK mode.
+`?mode=uk&tab=checker` opens the **UK Rota Checker** (upload a Deputy / Planday export, check Working Time, minimum wage and Employer NI).
 
-## The problem → the build → the value
+## What it saves on the demo data
 
-| | |
+Optimised rota vs the static copied-forward rota, same week (w/c 7 Dec 2026), same staff, same rules:
+
+| View | Site | Saved / week | Annualised | Overtime removed | Short peak hours | Rule failures |
+|---|---|---|---|---|---|---|
+| India · Retail | Hyderabad – Jubilee Hills | ₹12,152 (8.0%) | ₹6.32 L | 28 h | 0 → 0 | 22 → 0 |
+| UK · Retail | London – Covent Garden | £1,459 (16.1%) | £75,866 | 54 h | 5 → 4 | 2 → 0 |
+| India · GCC | Hyderabad – Finance Ops | ₹41,970 (7.6%) | ₹21.82 L | 32 h | 38 → 0 | 52 → 0 |
+| UK · GCC | Glasgow – Finance Ops | £1,866 (13.6%) | £97,025 | 75 h | 12 → 3 | 0 → 0 |
+
+Across all 48 demo site-weeks (4 views × 3 sites × 4 weeks) the average saving is 4.0–11.1% of weekly labour cost by view, and 938 rule failures in the static rotas go to 0.
+
+## The tabs
+
+| Tab | What it shows |
 |---|---|
-| **Problem** | Rotas are built by hand. Peaks get under-staffed, quiet hours over-staffed, clopenings and missed breaks slip through, someone who just turned 21 stays on the old rate, and nobody knows the true labour cost (NI, holiday accrual, overtime premium) until payroll runs. |
-| **Build** | A deterministic Python engine (forecasting, rota building, UK and India rule checks, cost and NI maths, a fair overtime optimiser) with 80 pytest tests, a Streamlit front end, and Claude writing the narrative from verified numbers only. |
-| **Value** | Load the UK demo and in under 5 seconds you see 4 Working Time breaches, 1 minimum-wage breach, and £115.52 a week (£500.59 a month) of avoidable overtime and NI, each with a specific fix. |
+| **Overview** | Optimisation Impact Banner (saved per week and ×52, overtime hours eliminated, understaffed peak reduction, compliance violations resolved), KPIs, cost vs budget by day, downloads |
+| **Forecast** | Hourly forecast with learned event uplifts (Diwali, Black Friday, year-end close…), a 4-week back-test with **MAPE, WAPE and bias %**, and a plain-English note on why WAPE and bias matter more than MAPE for staffing |
+| **Rota** | Impact banner, scheduled vs required heatmap, a shift timeline per day (own staff and agency), the person × day grid, the static rota for comparison |
+| **KPIs** | Static vs optimised side by side; daily cost, budget and labour % |
+| **Compliance** | **Compliance Audit Card**: pass/fail per employee on 5 rules (weekly cap, daily spread-over, rest between shifts, 2× overtime trigger, day off in 7), for the optimised or the static rota |
+| **What-If** | Demand uplift −20% to +40%, unplanned absence 0–15%, agency/flex rate: prices overtime vs flex vs a legal mix and shows the **OT vs flex breakeven rate** |
+| **AI Analyst** | Four one-click questions (Saturday over budget? Hire 2 part-timers or pay overtime for the peak? Biggest compliance risks? Monday's CFO/HRD summary), answered from the live plan with a **Data Trace (Exact Figures Used)** table |
+| **UK Rota Checker** (UK only) | The original UK mode: upload a rota export, Working Time breaches with fixes, true cost (NI, holiday accrual, overtime premium), quick wins, audit pack |
 
-## What's inside
+Downloads: **Rota (CSV)** including agency rows, **Executive Weekly Brief (HTML)**, a standalone page with KPI tiles, impact, daily table and compliance summary, and **Download Sample Template CSV** / staff template for uploading your own data.
 
-**UK mode**
-- **Import anything:** CSV or Excel up to 5 MB / 5,000 shifts; auto-detects delimiter (`,` `;` tab `|`) and encoding; Deputy, Planday and custom presets with an on-screen column mapper; UK day-first dates, decimal commas, `9:30 PM`, `0930`, Excel times; row-level error table instead of tracebacks.
-- **Working Time checks** (per person, across all sites, in real elapsed time): 20-min break after 6h; 11h daily rest ("clopening"); 24h weekly rest; 48-hour week without opt-out; under-18s: 30-min break after 4.5h, 12h daily rest, 48h weekly rest, 8h/day and 40h/week; night shifts (3h+ between 23:00 and 06:00); overlapping shifts.
-- **True labour cost:** pay, overtime premium (your policy), 12.07% holiday accrual for irregular-hours staff as a separate line, Employer NI at 15% above £96/week (£967 for under-21s and apprentices under 25), minimum-wage check by age band (from date of birth on the shift date), day-one SSP exposure, labour cost % by site.
-- **Quick wins:** moves only *overtime* hours to colleagues with spare contracted hours, never below anyone's contract, never creating a new Working Time issue, and **never choosing people by age**. Savings are recalculated for both people. Plus a specific fix for every breach.
-- **Audit pack (.zip):** every shift with its flags and loaded cost, the weekly brief, and metadata (UTC timestamp, rate-table version, SHA-256 of the uploaded file). Holiday records must be kept for 6 years from April 2026.
-- **Rate tables:** 2026/27 (in force) and an April 2027 preview (£13.21 / £11.27 / £8.31, announced 28 Oct 2026).
-
-**India mode**
-- 4-week hourly forecast with event uplifts (Diwali, Black Friday, end-of-season sales, salary days) and an honest back-test (daily MAPE ~6% on demo data).
-- Rota builder: key-holders open/close, availability, contracts, rest, working days, full-length shifts for full-timers, overtime rebalancing.
-- KPIs, what-if slider, coverage heatmap.
-- **Labour Codes tab:** state presets (Telangana, Karnataka, Maharashtra, Tamil Nadu, Gujarat, Haryana, Delhi, central sphere) chosen from the store's city, editable limits, overtime at 2×, quarterly overtime cap check, and women's night-work consent reminders.
-
-| UK compliance | UK quick wins |
+| Rota | Compliance Audit Card |
 |---|---|
-| ![Compliance](docs/screenshots/7-uk-compliance.jpg) | ![Quick wins](docs/screenshots/8-uk-quick-wins.jpg) |
-| **India: forecast** | **India: rota** |
-| ![Forecast](docs/screenshots/2-forecast.jpg) | ![Rota](docs/screenshots/3-rota.jpg) |
+| ![Rota](docs/screenshots/3-rota.jpg) | ![Compliance](docs/screenshots/5-compliance.jpg) |
+| **What-If** | **AI Analyst with Data Trace** |
+| ![What-If](docs/screenshots/4-what-if.jpg) | ![AI Analyst](docs/screenshots/9-ai-analyst.jpg) |
+| **Forecast accuracy** | **UK Rota Checker** |
+| ![Forecast](docs/screenshots/2-forecast.jpg) | ![UK checker](docs/screenshots/6-uk-overview.jpg) |
+
+## How the rota is built
+
+1. **Demand → requirement.** Retail: visitors forecast ÷ visitors one person serves per hour, never below the floor team. GCC: tickets forecast → **Erlang C** for the SLA target (e.g. 85% picked up in time) with AHT and shrinkage.
+2. **Mixed-integer optimisation** (SciPy `milp`, HiGHS). One binary per person × day × shift template (start hour, 4–10 h, unpaid break) plus integer agency/flex shifts (4, 5 or 6 h, up to 2 per slot).
+   - **Hard:** floor team every open hour, key-holder at open and close, weekly cap (UK 48 h, 55 h for opted-out staff; India 48 h), daily limit by state (India) or policy (UK), 11 h rest, one day off in 7, availability, one shift a day.
+   - **Soft (priced):** demand above the floor team (3× the average rate per short staff-hour), overtime and its premium (UK policy 1.5×, India statutory 2×), GCC shift differentials (evening and weekend premiums), idle cover, keeping contracted staff near their hours, a second weekend day for the same person.
+   - **Fallbacks:** if the hard rules can't all be met, the floor and key-holder rules are softened ("MILP (relaxed)"); if the solver fails, a greedy builder runs. The page never shows a traceback.
+3. **Baseline.** The static rota: each person on a fixed early/late pattern at contract hours, ignoring the forecast, with gaps patched by overtime. Both rotas go through the same cost and compliance evaluation (`engine/evaluate.py`), so the banner compares like with like.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U[Rota export CSV/XLSX<br/>or demo] --> ING[engine/ingestion.py<br/>sniff, map, parse<br/>tz-aware shifts]
-    ING --> COST[engine/uk_cost.py<br/>pay, NI, holiday, NMW]
-    ING --> WTR[engine/wtr_rules.py<br/>breaks, rest, weekly limits]
-    COST --> OPT[engine/optimizer.py<br/>fair quick wins]
-    WTR --> OPT
-    H[Footfall history<br/>+ staff] --> FC[engine/forecaster.py] --> RB[engine/rota_builder.py] --> IR[engine/india_rules.py]
-    CFG[(config/uk_rates.py<br/>config/india_rates.py)] -.-> COST & WTR & IR
-    COST & WTR & OPT --> PAY[engine/claude_brief.py<br/>verified JSON &lt;1,500 tokens]
-    RB & IR --> PAY
-    PAY -->|button click only,<br/>cached by SHA-256| CL[Claude API]
-    PAY -->|no key / error| TPL[template brief]
-    COST & WTR --> AUD[engine/audit.py<br/>zip pack]
-    subgraph UI [ui/ + app.py: presentation only]
+    D[Demo data engine/synth.py<br/>or your CSVs] --> FC[engine/forecaster.py<br/>forecast + back-test]
+    FC --> RQ[engine/staffing.py<br/>staffing standard / Erlang C]
+    RQ --> PL[engine/planner.py]
+    PC[(sample_data/<br/>precomputed_rotas.json)] -.->|SHA-256 of every<br/>solver input| PL
+    PL --> OPT[engine/rota.py<br/>HiGHS MILP + agency,<br/>greedy fallback]
+    PL --> BASE[static copied-forward rota]
+    OPT & BASE --> EV[engine/evaluate.py<br/>cost, KPIs, 5-rule audit, impact]
+    EV --> WI[engine/whatif.py]
+    EV --> AN[engine/analyst.py<br/>4 answers + Data Trace]
+    EV --> EB[engine/exec_brief.py<br/>HTML brief]
+    AN -->|button click + API key only| CL[engine/claude_brief.py<br/>Sonnet 5.5 → Haiku 5.5]
+    CFG[(config/markets.py<br/>uk_rates.py, india_rates.py)] -.-> RQ & OPT & EV
+    subgraph UI [app.py + ui/: presentation only, cached]
     end
 ```
 
 ```
 workforce-copilot/
-├── app.py                  shell: page setup, UK/India toggle, footer
-├── CLAUDE.md               engineering rules for Claude Code sessions
+├── app.py                  shell: region/industry switches (sidebar + URL), lazy tabs, footer
 ├── config/
-│   ├── uk_rates.py         versioned UK rates (2026-27, 2027-28 preview) + WTR limits, with sources
+│   ├── markets.py          the 4 views: regions, industries, sites, roles, rates, events
+│   ├── uk_rates.py         versioned UK rates (NMW, NI, holiday accrual) with sources
 │   └── india_rates.py      Labour Codes state presets
 ├── engine/                 all maths, no Streamlit
-│   ├── ingestion.py        CSV/XLSX loader, delimiter/encoding sniffing, Deputy/Planday mapping
-│   ├── uk_cost.py          pay, Employer NI, holiday accrual, NMW, site allocation
-│   ├── wtr_rules.py        Working Time checks
-│   ├── optimizer.py        quick wins + compliance fixes
-│   ├── india_rules.py      Labour Codes checks
-│   ├── forecaster.py       demand forecast + back-test
-│   ├── rota_builder.py     staffing requirement + greedy rota builder
-│   ├── kpis.py, india_pipeline.py, demo_data.py, uk_demo.py
-│   ├── claude_brief.py     verified payloads, prompts, API call, template fallbacks
-│   └── audit.py            audit pack
-├── ui/                     screens (common, charts, india_view, uk_view, ai_panel)
-├── sample_data/uk_3site_retail_demo.csv
-├── tests/                  80 pytest tests
-└── docs/screenshots/
+│   ├── synth.py            deterministic demo history + staff, CSV cleaning
+│   ├── forecaster.py       hourly forecast, event uplifts, back-test (MAPE/WAPE/bias)
+│   ├── staffing.py         requirement: staffing standard or Erlang C
+│   ├── rota.py             MILP, greedy fallback, static baseline
+│   ├── evaluate.py         cost, KPIs, compliance audit, impact vs baseline
+│   ├── planner.py          forecast → requirement → rotas → impact; precomputed-rota cache
+│   ├── whatif.py           overtime vs flex scenarios and breakeven
+│   ├── analyst.py          offline AI Analyst answers + Data Trace
+│   ├── exec_brief.py       standalone HTML brief
+│   ├── claude_brief.py     Claude calls (model fallback, plain-English errors), UK brief
+│   └── ingestion.py, wtr_rules.py, uk_cost.py, optimizer.py, audit.py, uk_demo.py   UK Rota Checker
+├── ui/                     data.py (st.cache_data), planner_view.py, uk_view.py, ai_panel.py, charts.py, common.py
+├── scripts/
+│   ├── precompute_rotas.py solve the 48 demo site-weeks offline (25 s limit each)
+│   └── keep_awake.py       wake the public demo and warm all four views
+├── sample_data/            precomputed rotas, saved UK AI example, UK demo rota
+└── tests/                  139 pytest tests
 ```
+
+### Why the first screen is fast
+
+The old version hung on a grey skeleton on Streamlit Cloud because everything was computed on page load. Now:
+
+- **Lazy tabs** (`st.tabs(on_change="rerun")`): only the open tab runs.
+- **`st.cache_data(show_spinner=False)`** on demo data, forecasts and plans, keyed by short strings (view, site, week, rules).
+- **Precomputed rotas:** the 48 demo site-weeks are solved offline with a 25-second limit and stored, keyed by the SHA-256 of every input the solver sees. At default rules the rota loads from the file instantly; change a rule or upload data and it re-solves live with a 4-second limit. `tests/test_planner.py` fails if the stored rotas no longer match the code.
+- **Claude is never touched on load:** the `anthropic` package is imported, and the client created, only when someone clicks a live-AI button.
+- **Keep-awake:** `.github/workflows/keep-awake.yml` opens the public demo every 6 hours, wakes it if Community Cloud put it to sleep, then opens all four views so their caches are warm.
+
+Measured on a Windows laptop (Python 3.13, Streamlit 1.67), to the impact banner:
+
+| Situation | Time |
+|---|---|
+| A view someone already opened (cached) | 0.8 s |
+| A new view, server already running (the normal case once keep-awake has run) | 1.2–2.0 s |
+| Very first visitor after the server process starts (Python, pandas and Streamlit imports ~2 s) | 4.2 s |
+| Live re-solve after changing a planning rule | about 4 s |
+
+## Claude (optional)
+
+The **AI Analyst works without any API key**: every answer is computed in Python from the live plan, and the Data Trace lists each figure it used and where it came from. With a key, a **Live Claude** button sends only those traced figures (about 300 tokens) and asks Claude to write the answer without calculating or inventing anything.
+
+- Model: `claude-sonnet-5-5`, with the API's server-side fallback, then a retry on `claude-haiku-5-5` if the model is unavailable, overloaded or times out. Override with the `CLAUDE_MODEL` / `CLAUDE_FALLBACK_MODEL` secrets. (`claude-opus-5-5` also exists if you want the most capable model.)
+- Any API problem becomes a plain-English message and the offline answer stays on screen.
+- Cost controls: calls only on a button click, identical requests served from cache (SHA-256 of the payload), `AI_CALLS_PER_SESSION` per visitor (default 5). Also set a monthly spend limit in the Anthropic Console.
+- Keys are read only from Streamlit secrets or the `ANTHROPIC_API_KEY` environment variable; never shown or logged.
 
 ## Run it locally
 
-Requires Python 3.10+.
-
-```bash
-cd workforce-copilot
-```
+Requires **Python 3.11 or 3.12** (3.13 also works). From the project folder:
 
 ```bash
 python -m venv .venv
@@ -130,82 +172,80 @@ streamlit run app.py
 
 The app opens at http://localhost:8501.
 
-### Run the tests
+### Tests and lint
 
 ```bash
-pytest -v
+pytest -q
 ```
 
-80 tests cover the NI boundary (£95.99 vs £96.01; 20h at £12.71 = £23.73), under-21 and apprentice relief, minimum-wage bands and the 21st birthday, midnight and clock-change shifts, 10.5h clopenings across sites, under-18 breaks, weekly limits, semicolon/tab/Excel imports and malformed rows, the optimiser's fairness and savings, a zero-maths-drift check (every £ in the brief must exist in the verified data), the audit pack, and the original India forecast and rota.
+```bash
+python -m pyflakes app.py ui engine config tests scripts
+```
 
-### Switch on Claude (optional)
+The 139 tests cover the forecast back-test, Erlang C against a textbook value, every hard rule on every stored rota, that the optimised rota beats the baseline, that stored rotas match a fresh solve's inputs, live re-solves and fallbacks, the compliance audit catching a bad rota, zero drift between the AI Analyst text and its Data Trace, the What-If breakeven, HTML brief escaping, all four views × every tab × every analyst button through Streamlit's AppTest, the Claude model fallback, and the UK checker (NI boundaries, minimum-wage bands, overnight and clock-change shifts, imports, optimiser fairness, audit pack).
 
-Get an API key from the [Anthropic Console](https://console.anthropic.com/) and either copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` (git-ignored) and paste it there, or set the `ANTHROPIC_API_KEY` environment variable. The key is never read from anywhere else, never shown, and never logged. Without a key every screen still works: for the built-in demo data the app shows saved examples Claude wrote from the exact same numbers (`sample_data/saved_ai_examples.json`, clearly labelled as saved), and for any other data a template brief built from the verified figures. So the public demo costs nothing to run.
+### After changing the solver, rules or demo data
 
-Cost controls: Claude is called only when someone clicks a button; identical requests are served from cache (keyed by a SHA-256 of the payload); each visitor session gets `AI_CALLS_PER_SESSION` new calls (default 5). Also set a monthly spend limit in the Anthropic Console.
+```bash
+python scripts/precompute_rotas.py
+```
+
+Re-solves the 48 demo site-weeks (10–20 minutes) and rewrites `sample_data/precomputed_rotas.json`. If you change the MILP itself, bump `MODEL_VERSION` in `engine/planner.py` first so old entries are ignored. Without this the app still works; default views just solve live (about 4 s) instead of loading instantly.
 
 ### Use your own data
 
-- **UK mode:** upload a rota export. Required columns: employee ID (or name), hourly rate, start, end, and the date (unless start includes it). Optional: site, role, age band or date of birth, contract type (`fixed` / zero-hours / apprentice), unpaid break, 48-hour opt-out, contracted hours. Pick the Deputy or Planday preset, then confirm the mapping in **Data & mapping**. The **Download the demo rota file** button gives a working example.
-- **India mode:** upload `demand.csv`, `staff.csv` and optionally `events.csv`. Download the templates under **CSV templates**.
+Open **Your data (CSV)** in the sidebar:
+- **Demand CSV** (`site_id, site_name, timestamp, volume, revenue`; hourly): use **Download Sample Template CSV** for the exact format. Trading hours are inferred from the hours with volume.
+- **Staff CSV** (optional; **Staff template CSV**): contract type and hours, max hours, hourly rate, key-holder, 48 h opt-out, day availability. Without it, a demo team sized for the industry is used.
 
-## Deploy free on Streamlit Community Cloud
+Files are processed in memory for the session only.
 
-1. **Create a public GitHub repository**, e.g. `shiftsense`.
-   - *No git needed:* on GitHub use **Add file → Upload files** and drag in everything in this folder **except** `.venv/`, `__pycache__/` and any `.streamlit/secrets.toml`.
-   - *With git*, from this folder:
-     ```bash
-     git init
+## Deploy on Streamlit Community Cloud (free)
+
+**Updating the existing app:** Community Cloud redeploys automatically whenever `main` changes on GitHub. Before pushing this version, check the app's Python version (the app's **⋮ → Settings**): the pinned pandas, NumPy and SciPy need **Python 3.11 or newer**. If it shows 3.10 or older, the build will fail: follow the new-app steps below, choosing 3.12, and reuse the same subdomain.
+
+**New app:**
+
+1. Push this folder to a GitHub repository (never `.venv/` or `.streamlit/secrets.toml`; `.gitignore` already excludes them).
+2. Go to [share.streamlit.io](https://share.streamlit.io), sign in with GitHub, **Create app** → **Deploy a public app from GitHub**. Repository: yours; branch `main`; main file path `app.py`; app URL: e.g. `shiftsense-demo`.
+3. Open **Advanced settings**:
+   - **Python version: 3.12** (3.11 also works). It can only be chosen here, at deploy time. To change it later you must **delete the app and deploy it again** (you can reuse the same subdomain once it's deleted).
+   - **Secrets** (optional; the app works without any):
+     ```toml
+     ANTHROPIC_API_KEY = "your-key"
+     AI_CALLS_PER_SESSION = "5"
+     # CLAUDE_MODEL = "claude-sonnet-5-5"
+     # CLAUDE_FALLBACK_MODEL = "claude-haiku-5-5"
+     # CONTACT_EMAIL = "you@example.com"   or   WAITLIST_URL = "https://your-form"
      ```
-     ```bash
-     git add .
-     ```
-     ```bash
-     git commit -m "ShiftSense v2: UK compliance mode, tests"
-     ```
-     ```bash
-     git branch -M main
-     ```
-     ```bash
-     git remote add origin https://github.com/<your-username>/shiftsense.git
-     ```
-     ```bash
-     git push -u origin main
-     ```
-2. Go to **[share.streamlit.io](https://share.streamlit.io)**, sign in with GitHub, choose **Create app**, pick the repo, branch `main`, file `app.py`, and a subdomain such as `shiftsense-demo`.
-3. In **Advanced settings → Secrets** paste:
-   ```toml
-   ANTHROPIC_API_KEY = "your-key"
-   AI_CALLS_PER_SESSION = "5"
-   ```
-   Optional: `CONTACT_EMAIL = "you@example.com"` shows the Multi-site Pro waitlist button (it opens an email to you), or `WAITLIST_URL = "https://your-form-link"` points it at a form. Without either, the button is hidden.
-4. Click **Deploy** (first build 2–4 minutes). Share `https://<subdomain>.streamlit.app`, or `…/?mode=uk` for UK buyers.
-5. Before every interview or outreach: open the link in a private window, click **Load 3-Site UK Retail Demo**, and check it renders without errors. Free apps sleep when idle and take a moment to wake.
-6. `.github/workflows/keep-awake.yml` opens the demo every 6 hours with a headless browser (`scripts/keep_awake.py`) and clicks Streamlit's wake button if the app is asleep, so a recruiter's first click lands on the app. GitHub pauses scheduled workflows after 60 days without commits to the repo; re-enable it from the Actions tab if that happens.
+     You can also add or edit secrets later from **⋮ → Settings → Secrets** without redeploying.
+4. **Deploy.** The first build takes 2–4 minutes (installing SciPy and pandas).
+5. Before an interview or outreach, open each of the four links above in a private window and check the green impact banner appears.
+
+`.github/workflows/keep-awake.yml` runs `scripts/keep_awake.py` every 6 hours (edit the URL in the workflow if your subdomain differs). GitHub pauses scheduled workflows after 60 days without a commit; re-enable it from the repository's **Actions** tab if that happens.
 
 ## Statutory sources (checked November 2026)
 
+- UK Working Time Regulations 1998: [gov.uk/maximum-weekly-working-hours](https://www.gov.uk/maximum-weekly-working-hours), [gov.uk/rest-breaks-work](https://www.gov.uk/rest-breaks-work).
 - National Minimum Wage / Living Wage: [gov.uk/national-minimum-wage-rates](https://www.gov.uk/national-minimum-wage-rates); April 2027 rates announced 28 Oct 2026.
 - Employer NI 2026–27: [gov.uk rates and thresholds for employers](https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027).
-- Day-one SSP from 6 April 2026: [Acas](https://www.acas.org.uk/statutory-sick-pay-changes-2026).
-- Holiday records kept 6 years from 6 April 2026: [Acas](https://www.acas.org.uk/checking-holiday-entitlement/keeping-records).
-- Working Time Regulations: [gov.uk/rest-breaks-work](https://www.gov.uk/rest-breaks-work), [gov.uk/night-working-hours](https://www.gov.uk/night-working-hours).
-- India: Labour Codes in force 21 Nov 2025; OSH (Central) Rules notified 8 May 2026 (144 overtime hours a quarter). State presets come from published commentary and are editable. Check the current state notification.
+- India: Labour Codes in force 21 Nov 2025 (48 h week, overtime at 2× wages); OSH (Central) Rules notified 8 May 2026. Daily-hours presets by state come from published commentary and are editable. Check the current state notification.
 
 ## Limitations
 
-- ShiftSense is decision support, not payroll or legal advice. Employment Allowance, pension contributions and tax are not modelled.
-- The 48-hour limit is legally a 17-week average; one week is checked as an early warning. Adult weekly rest can also be 48h per fortnight, so a missing 24h rest is a warning, not a breach.
-- The apprentice rate applies to under-19s or apprentices in their first year; the file doesn't say which year, so 19+ apprentices are flagged for review rather than assumed.
-- Quick wins assume colleagues are available on days they aren't rostered. Confirm before changing the rota.
-- The India rota builder is a fast, explainable heuristic, not a mathematical optimiser.
+- Decision support, not payroll or legal advice. Pension, tax and Employment Allowance are not modelled.
+- The UK 48-hour limit is legally a 17-week average; one week is checked as an early warning.
+- India's 10.5 h daily spread-over and 11 h rest gap are planning defaults; each state's Shops & Establishments Act sets its own limits. The UK spread-over cap (13 h) follows from the 11 h daily rest.
+- A live re-solve stops at 4 seconds and shows the best legal rota found. On the hardest demo pod (Glasgow) that can cost 1–4% more than the 25-second offline solve; the app says when it stopped at the time limit.
+- Erlang C assumes tickets arrive at random and nobody abandons; real queues with abandonment need slightly fewer staff.
+- Demo data is synthetic and deterministic (fixed seeds), so the figures above are reproducible, not benchmarks.
 
 ## Built by
 
-**Kousalya Chappala**, HR Operations & Workforce Planning (ex-REISS and TFG London). Built with Python, pandas, Plotly, Streamlit and the Claude API, with Claude Code as a coding partner.
+**Kousalya Chappala**, HR Operations & Workforce Planning (ex-REISS and TFG London) · [LinkedIn](https://www.linkedin.com/in/kousalya-chappala-836716263). Built with Python, pandas, SciPy (HiGHS), Plotly, Streamlit and the Claude API, with Claude Code as a coding partner.
 
 ---
 
 ### Portfolio blurb (copy-paste)
 
-> **ShiftSense: AI Workforce Planning Copilot.** A live web app with two modes. In India mode it forecasts store footfall, builds a rule-compliant rota and checks it against the Labour Codes. In UK mode it reads a Deputy or Planday rota export and flags Working Time breaches, minimum-wage gaps and avoidable Employer NI and overtime, with fixes and an audit pack. All maths is deterministic Python with 80 tests; Claude writes the weekly brief from verified numbers only. Built on synthetic data for a fictional retailer.
+> **ShiftSense** is a live workforce-planning copilot I built in Python (SciPy MILP, Streamlit, Claude API) that forecasts hourly demand and builds the lowest-cost rota that obeys India's Labour Codes or the UK's Working Time Regulations, for fashion stores and GCC shared-services pods. On its synthetic demo data the optimised rota cuts weekly labour cost by 4–11% against the usual copied-forward rota (£1,459 a week, about £75,900 a year, for one London store) and takes 938 rule failures across 48 site-weeks down to zero.

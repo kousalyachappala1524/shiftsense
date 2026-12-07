@@ -32,3 +32,20 @@ def demo_shifts():
     shifts, issues, warnings, info, mapping = ingestion.load_rota(data, uk_demo.DEMO_FILE.name, "Planday export")
     assert issues.empty
     return shifts
+
+
+@pytest.fixture(scope="session")
+def plans():
+    """Week 1 of the first site in each of the four demo markets (stored rotas, so this is fast)."""
+    from config.markets import MARKETS
+    from engine import planner, synth
+
+    out = {}
+    for key, m in MARKETS.items():
+        site = m.sites[0]
+        staff = synth.generate_staff(m)
+        st_ = staff[staff["site_id"] == site.site_id].reset_index(drop=True)
+        fcst = planner.forecast_site(synth.generate_history(m), m, site)
+        out[key] = (planner.plan_week(m, site, fcst, st_, planner.week_starts(fcst)[0], planner.default_rules(m, site)),
+                    fcst)
+    return out

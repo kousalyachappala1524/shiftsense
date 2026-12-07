@@ -55,7 +55,7 @@ def test_request_shape_and_refusal(uk):
     fm = FakeMessages()
     assert cb.uk_brief("k", uk["payload"], client=NS(beta=NS(messages=fm))) == "Brief"
     kw = fm.kw
-    assert kw["model"] == "claude-opus-5-5" and kw["fallbacks"] == "default"
+    assert kw["model"] == "claude-sonnet-5-5" and kw["fallbacks"] == "default"
     assert kw["betas"] == ["server-side-fallback-2026-07-01"] and kw["system"] == cb.UK_SYSTEM
     assert "never calculate" in cb.UK_SYSTEM.lower()
     with pytest.raises(cb.AIError, match="declined"):
@@ -70,6 +70,47 @@ def test_request_shape_and_refusal(uk):
 def test_api_errors_become_plain_english(uk, exc, msg):
     with pytest.raises(cb.AIError, match=msg):
         cb.uk_brief("k", uk["payload"], client=NS(beta=NS(messages=FakeMessages(exc=exc))))
+
+
+class FlakyPrimary:
+    """Primary model unavailable to this key; the fallback model answers."""
+
+    def __init__(self, exc):
+        self.exc, self.calls = exc, []
+
+    def create(self, **kw):
+        self.calls.append(kw)
+        if len(self.calls) == 1:
+            raise self.exc
+        return NS(stop_reason="end_turn", content=[NS(type="text", text="From fallback")])
+
+
+@pytest.mark.parametrize("exc", [
+    anthropic.NotFoundError(message="model: not found", response=httpx2.Response(404, request=httpx2.Request("POST", "https://a")), body=None),
+    anthropic.InternalServerError(message="overloaded", response=httpx2.Response(529, request=httpx2.Request("POST", "https://a")), body=None),
+    anthropic.APITimeoutError(request=httpx2.Request("POST", "https://api.anthropic.com")),
+])
+def test_falls_back_to_haiku_when_primary_unavailable(uk, exc):
+    fm = FlakyPrimary(exc)
+    assert cb.uk_brief("k", uk["payload"], client=NS(beta=NS(messages=fm))) == "From fallback"
+    first, second = fm.calls
+    assert first["model"] == "claude-sonnet-5-5" and second["model"] == "claude-haiku-5-5"
+    assert "fallbacks" not in second and "betas" not in second
+
+
+def test_unexpected_client_errors_never_escape(uk):
+    with pytest.raises(cb.AIError, match="unexpectedly"):
+        cb.uk_brief("k", uk["payload"], client=NS(beta=NS(messages=FakeMessages(exc=RuntimeError("socket")))))
+
+
+def test_analyst_payload_is_only_the_traced_figures():
+    trace = [{"Figure": "Labour cost", "Value": "£1,234", "Source": "KPIs"}]
+    p = cb.analyst_payload("Why?", trace, {"region": "UK", "industry": "GCC"})
+    assert p["figures"] == [{"figure": "Labour cost", "value": "£1,234"}]
+    fm = FakeMessages()
+    assert cb.analyst_answer("k", p, client=NS(beta=NS(messages=fm))) == "Brief"
+    assert fm.kw["output_config"] == {"effort": "low"} and "never calculate" in fm.kw["system"].lower()
+    assert "£1,234" in fm.kw["messages"][0]["content"]
 
 
 def test_api_key_comes_only_from_env_or_secrets(monkeypatch):

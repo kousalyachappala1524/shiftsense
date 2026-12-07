@@ -5,7 +5,12 @@ and tested in engine/ (target: under 1,500 tokens). It never sees raw rota files
 told never to calculate or invent numbers. Every call is triggered by an explicit button,
 cached by the SHA-256 of the payload (see ui/ai_panel.py), and has a template fallback.
 
-The API key is read only from Streamlit secrets or the ANTHROPIC_API_KEY env var.
+The API key is read only from Streamlit secrets or the ANTHROPIC_API_KEY env var. The anthropic
+package is imported only when a button is clicked, so the page never waits on it.
+
+Models: claude-sonnet-5-5 (fast, strong at grounded writing) with the API's server-side fallback,
+then one client-side retry on claude-haiku-5-5 if the primary model is unavailable to the key,
+overloaded or times out. CLAUDE_MODEL / CLAUDE_FALLBACK_MODEL in secrets override both.
 """
 
 from __future__ import annotations
@@ -18,11 +23,10 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 
-from .demo_data import DAY_LABELS
-from .kpis import inr
-
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-sonnet-5-5"
+FALLBACK_MODEL = "claude-haiku-5-5"
 TOKEN_BUDGET = 1500
+TIMEOUT_S = 45.0
 
 
 class AIError(Exception):
@@ -48,7 +52,11 @@ def get_api_key() -> str | None:
 
 
 def model_id() -> str:
-    return setting("CLAUDE_MODEL", DEFAULT_MODEL)
+    return setting("CLAUDE_MODEL", DEFAULT_MODEL) or DEFAULT_MODEL
+
+
+def fallback_model_id() -> str:
+    return setting("CLAUDE_FALLBACK_MODEL", FALLBACK_MODEL) or FALLBACK_MODEL
 
 
 # ------------------------------------------------------------------ payload helpers
@@ -205,149 +213,34 @@ def uk_fallback_brief(payload: dict) -> str:
     return "\n".join(lines)
 
 
-# ------------------------------------------------------------------ India payload (planner)
+# ------------------------------------------------------------------ AI analyst (planner)
 
-INDIA_SYSTEM = """You are ShiftSense, a workforce planning analyst for a multi-store fashion retailer in India.
-You help store and HR operations managers understand next week's demand forecast, staffing plan (rota),
-coverage, labour cost and Labour Codes working-hours checks.
+ANALYST_SYSTEM = """You are ShiftSense's workforce analyst for a {industry} business in {region}.
+You answer one question for an operations, finance or HR leader, using a JSON payload of figures that
+deterministic software already calculated (forecast, optimised rota, static baseline rota, compliance audit).
 
-Rules:
-- Use only the JSON plan data supplied in the conversation. If the answer is not in the data, say what is missing.
-- Never calculate new numbers: quote figures exactly as they appear in the data.
-- Quote specific days, hours and people. Money is in Indian rupees (₹); use lakh (L) for large values.
-- Be direct and practical: lead with the answer, then the evidence, then a recommended action.
-- Keep answers under 180 words unless asked for more. Use short bullet points where they help.
-- The data is a planning forecast, not actuals. Do not invent employees, events or figures."""
-
-INDIA_REPORT_PROMPT = """Write the weekly workforce management report for this store-week from the plan data.
-Format in Markdown with exactly these sections:
-#### Headline  (2 sentences: the week in one line + the single most important action)
-#### Demand outlook  (footfall and sales vs a normal week, events, peak days/hours)
-#### Staffing & coverage  (coverage %, where and when we are short or over-staffed, key-holder issues)
-#### Cost & compliance  (labour cost %, overtime: who and why, Labour Codes findings)
-#### Actions for the store manager  (3 numbered, specific actions with day/time and expected effect)
-Keep it under 350 words. Plain English for a busy operations manager."""
+Hard rules:
+- Use ONLY figures that appear in the JSON, exactly as written there (they are already formatted, e.g.
+  "₹1.24 L" or "£1,234"). Never calculate, add up, convert or estimate a number. If you need a figure
+  that is not in the JSON, say it is not in the data.
+- Never invent people, sites, days, events, laws or rates.
+- Compliance statements are an illustrative planning check, not legal advice.
+- Lead with the answer, then the evidence, then 2-3 specific actions. Markdown, under 220 words,
+  no preamble."""
 
 
-def build_india_payload(store_name: str, week_label: str, plan: dict, fcst: dict, rules: dict,
-                        compliance: dict | None = None, scenario: dict | None = None) -> dict:
-    k = plan["kpis"]
-    rota = plan["rota"]
-    req, sch = rota["required"], rota["scheduled"]
-    o = plan["open_hour"]
-    gap = req - sch
-    short = sorted(({"day": DAY_LABELS[d], "hour": f"{o + h:02d}:00", "short_by": int(gap[d, h])}
-                    for d, h in zip(*np.where(gap > 0))), key=lambda x: -x["short_by"])[:10]
-    staff = rota["staff"]
-    notable = staff[(staff["overtime_hours"] > 0) | (staff["scheduled_hours"] < staff["contract_hours"] - 4)]
-    bt = fcst["backtest"]
-    prof, level = fcst["model"]["profile"], fcst["model"]["level"]
-    daily = plan["daily"][["Day", "Event", "Footfall", "Sales (INR)", "Required hrs", "Scheduled hrs",
-                           "Short hrs", "Over hrs", "Labour cost %"]]
-    payload = {
-        "store": store_name,
-        "week": week_label,
-        "rules": {k2: rules[k2] for k2 in ("customers_per_staff_hour", "min_staff", "max_shift_hours",
-                                           "overtime_multiplier")},
-        "kpis": {kk: (round(v, 1) if isinstance(v, float) else v) for kk, v in k.items()
-                 if kk != "schedule_efficiency_pct"},
-        "normal_week": {"footfall": round(float(prof["footfall"].sum() * level)),
-                        "sales_inr": round(float((prof["footfall"] * prof["spv"]).sum() * level))},
-        "daily": daily.to_dict(orient="records"),
-        "short_slots_top10": short,
-        "rota_alerts": rota["alerts"][:6],
-        "notable_staff": [{"name": r["name"], "role": r["role"], "contract": r["contract_hours"],
-                           "scheduled": r["scheduled_hours"], "overtime": r["overtime_hours"]}
-                          for _, r in notable.head(10).iterrows()],
-        "forecast_error_pct": {"daily_footfall_mape": round(bt["mape_daily_footfall"], 1),
-                               "daily_sales_mape": round(bt["mape_daily_sales"], 1)},
-    }
-    if compliance:
-        payload["labour_codes"] = compliance
-    if scenario:
-        payload["what_if"] = scenario
-    return payload
+def analyst_payload(question: str, trace: list[dict], context: dict) -> dict:
+    """What Claude sees for one analyst question: the context line and the exact figures already used offline."""
+    return {"question": question, "context": context,
+            "figures": [{"figure": r["Figure"], "value": r["Value"]} for r in trace]}
 
 
-def data_message(ctx: dict) -> str:
-    return "Plan data for this store-week (JSON):\n<plan_data>\n" + canonical_json(ctx) + "\n</plan_data>"
-
-
-def india_report(api_key: str, ctx: dict, client=None) -> str:
-    msgs = [{"role": "user", "content": data_message(ctx) + "\n\n" + INDIA_REPORT_PROMPT}]
-    return call_claude(api_key, INDIA_SYSTEM, msgs, effort="medium", client=client)
-
-
-def india_ask(api_key: str, ctx: dict, history: list[dict], question: str, client=None) -> str:
-    msgs = [{"role": "user", "content": data_message(ctx)},
-            {"role": "assistant", "content": "Got it. I have the plan data for this store-week. What would you like to know?"}]
-    msgs += history[-8:]
-    msgs.append({"role": "user", "content": question})
-    return call_claude(api_key, INDIA_SYSTEM, msgs, effort="medium", client=client)
-
-
-def india_offline_report(ctx: dict) -> str:
-    """Rule-based report used when no API key is configured."""
-    k = ctx["kpis"]
-    daily = pd.DataFrame(ctx["daily"])
-    ff_vs = 100 * (k["forecast_footfall"] / max(ctx["normal_week"]["footfall"], 1) - 1)
-    peak = daily.sort_values("Footfall", ascending=False).iloc[0]
-    worst = daily.sort_values("Short hrs", ascending=False).iloc[0]
-    events = sorted({e for e in daily["Event"] if e})
-    staff = (pd.DataFrame(ctx["notable_staff"]) if ctx["notable_staff"]
-             else pd.DataFrame(columns=["name", "overtime", "scheduled", "contract"]))
-    ot = staff[staff["overtime"] > 0].sort_values("overtime", ascending=False)
-    under = staff[staff["scheduled"] < staff["contract"] - 4]
-    lc = ctx.get("labour_codes") or {}
-    lines = [
-        "#### Headline",
-        ("Forecast footfall is in line with a normal week" if abs(ff_vs) < 1.5
-         else f"Forecast footfall is {ff_vs:+.0f}% vs a normal week") + f", with {inr(k['forecast_sales_inr'])} sales; "
-        f"the rota covers {k['coverage_pct']:.0f}% of required hours at {k['labour_cost_pct']:.1f}% labour cost. "
-        + (f"Priority: close the {worst['Short hrs']} short hours on {worst['Day']}." if worst["Short hrs"] > 0
-           else "Priority: hold the plan and trim idle hours."),
-        "",
-        "#### Demand outlook",
-        f"- Peak day: **{peak['Day']}** ({peak['Footfall']:,} visitors, {inr(peak['Sales (INR)'])})."
-        + (f" Events this week: {', '.join(events)}." if events else " No events this week."),
-        "",
-        "#### Staffing & coverage",
-        f"- Coverage **{k['coverage_pct']:.1f}%**; {k['understaffed_hours']:.0f} staff-hours short, "
-        f"{k['overstaffed_hours']:.0f} over.",
-    ]
-    keyholder = [a for a in ctx["rota_alerts"] if "key-holder" in a]
-    by_size = sorted((a for a in ctx["rota_alerts"] if "key-holder" not in a),
-                     key=lambda a: -int(a.split(": ")[1].split(" ")[0]))
-    lines += [f"- {a}" for a in (keyholder + by_size)[:4]]
-    lines += [
-        "",
-        "#### Cost & compliance",
-        f"- Labour cost **{inr(k['labour_cost_inr'])}** ({k['labour_cost_pct']:.1f}% of sales); "
-        f"sales per labour hour {inr(k['sales_per_labour_hour_inr'])}.",
-        f"- Overtime {k['overtime_hours']:.0f} hrs"
-        + (f" (top: {', '.join(f'{r.name} {r.overtime:.0f}h' for r in ot.head(3).itertuples())})." if len(ot) else "."),
-    ]
-    if lc:
-        lines.append(f"- Labour Codes ({lc['state']}): {lc['breaches']} breach(es), {lc['warnings']} warning(s), "
-                     f"{lc['women_night_shift_reminders']} women's late shifts needing written consent and transport records.")
-    lines += ["", "#### Actions for the store manager"]
-    actions = []
-    if worst["Short hrs"] > 0:
-        when = next((a.split("(", 1)[1].rstrip(")") for a in ctx["rota_alerts"]
-                     if a.startswith(f"{worst['Day']}:") and "(" in a), "the short hours")
-        actions.append(f"Close the {worst['Short hrs']} short staff-hours on {worst['Day']} ({when}) with "
-                       "part-time or flexible cover, or by moving a shift start/finish.")
-    if lc.get("women_night_shift_reminders"):
-        actions.append("Collect written consent and confirm safe transport for every woman working after 19:00.")
-    if len(under) and len(ot):
-        actions.append(f"Move hours from overtime to under-used contracts ({', '.join(under['name'].head(3))}).")
-    if k["overstaffed_hours"] > 20:
-        actions.append(f"Put the {k['overstaffed_hours']:.0f} over-covered staff-hours to work: replenishment, "
-                       "visual merchandising and training in quiet hours, or review part-time contracts.")
-    actions.append("Re-check the plan on Thursday against the latest footfall and adjust weekend shifts.")
-    lines += [f"{i}. {a}" for i, a in enumerate(actions[:3], 1)]
-    lines += ["", "_Rule-based draft. Add an Anthropic API key to get an AI-written report._"]
-    return "\n".join(lines)
+def analyst_answer(api_key: str, payload: dict, client=None) -> str:
+    system = ANALYST_SYSTEM.format(industry=payload["context"].get("industry", "retail"),
+                                   region=payload["context"].get("region", "India"))
+    msg = ("Verified figures (JSON):\n<payload>\n" + canonical_json(payload) + "\n</payload>\n\n"
+           "Answer the question in the payload.")
+    return call_claude(api_key, system, [{"role": "user", "content": msg}], effort="low", client=client)
 
 
 # ------------------------------------------------------------------ API call
@@ -355,44 +248,75 @@ def india_offline_report(ctx: dict) -> str:
 def _client(api_key: str):
     import anthropic
 
-    return anthropic.Anthropic(api_key=api_key, max_retries=2, timeout=60.0)
+    return anthropic.Anthropic(api_key=api_key, max_retries=1, timeout=TIMEOUT_S)
 
 
-def call_claude(api_key: str, system: str, messages: list[dict], effort: str = "medium", client=None) -> str:
-    """One Messages API call. Returns Markdown, or raises AIError with a plain-English message."""
-    import anthropic
-
-    client = client or _client(api_key)
-    try:
-        resp = client.beta.messages.create(
-            model=model_id(),
-            max_tokens=16000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",  # if the main model declines, the API retries on a fallback model
-            output_config={"effort": effort},
-            system=system,
-            messages=messages,
-        )
-    except anthropic.APITimeoutError:
-        raise AIError("Claude took too long to answer, so the template is shown instead. Try again in a minute.")
-    except anthropic.AuthenticationError:
-        raise AIError("The Anthropic API key was rejected. Check the key in your app secrets.")
-    except anthropic.PermissionDeniedError:
-        raise AIError("This API key does not have access to the model. Check your Anthropic Console settings.")
-    except anthropic.NotFoundError:
-        raise AIError(f"Model '{model_id()}' was not found for this key. Set CLAUDE_MODEL to a model you can use.")
-    except anthropic.RateLimitError:
-        raise AIError("Rate limit reached. Wait a minute and try again.")
-    except anthropic.BadRequestError as e:
-        raise AIError(f"The request was rejected: {e.message}")
-    except anthropic.APIStatusError as e:
-        raise AIError(f"Anthropic API error ({e.status_code}). Try again shortly.")
-    except anthropic.APIConnectionError:
-        raise AIError("Could not reach the Anthropic API. Check the internet connection.")
-
+def _text(resp) -> str:
     if resp.stop_reason == "refusal":
         raise AIError("Claude declined this request. Try rephrasing.")
     text = "\n".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
     if resp.stop_reason == "max_tokens":
         text += "\n\n_(Answer was cut short.)_"
     return text or "_No answer returned._"
+
+
+def call_claude(api_key: str, system: str, messages: list[dict], effort: str = "medium", client=None,
+                max_tokens: int = 4000) -> str:
+    """One Messages API call. Returns Markdown, or raises AIError with a plain-English message.
+
+    Primary: model_id() with the server-side fallback. If that model can't serve the request (not
+    found / no access for this key, overloaded, 5xx, timeout or connection drop), retry once on
+    fallback_model_id(). Every other failure becomes a plain-English AIError."""
+    try:
+        import anthropic
+    except ImportError:  # pragma: no cover - the package is in requirements.txt
+        raise AIError("The anthropic package is not installed, so the offline answer is shown.")
+
+    try:
+        client = client or _client(api_key)
+    except Exception:  # noqa: BLE001 - a bad key format or proxy setting must never break the page
+        raise AIError("Could not start the Claude client. Check the API key in your app secrets.")
+
+    def primary():
+        return client.beta.messages.create(
+            model=model_id(), max_tokens=max_tokens,
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",  # if the main model declines, the API retries on a fallback model
+            output_config={"effort": effort}, system=system, messages=messages)
+
+    def secondary():
+        return client.beta.messages.create(
+            model=fallback_model_id(), max_tokens=max_tokens,
+            output_config={"effort": effort}, system=system, messages=messages)
+
+    retryable = (anthropic.NotFoundError, anthropic.PermissionDeniedError, anthropic.InternalServerError,
+                 anthropic.APITimeoutError, anthropic.APIConnectionError)
+    try:
+        try:
+            resp = primary()
+        except retryable as first:
+            if isinstance(first, anthropic.PermissionDeniedError) and "model" not in str(first).lower():
+                raise
+            resp = secondary()
+    except anthropic.APITimeoutError:
+        raise AIError("Claude took too long to answer, so the offline answer is shown instead. Try again in a minute.")
+    except anthropic.AuthenticationError:
+        raise AIError("The Anthropic API key was rejected. Check the key in your app secrets.")
+    except anthropic.PermissionDeniedError:
+        raise AIError("This API key does not have access to the Claude models. Check your Anthropic Console settings.")
+    except anthropic.NotFoundError:
+        raise AIError(f"Neither '{model_id()}' nor '{fallback_model_id()}' is available to this key. "
+                      "Set CLAUDE_MODEL in secrets to a model you can use.")
+    except anthropic.RateLimitError:
+        raise AIError("Rate limit reached. Wait a minute and try again.")
+    except anthropic.BadRequestError as e:
+        raise AIError(f"The request was rejected: {getattr(e, 'message', 'bad request')}")
+    except anthropic.APIStatusError as e:
+        raise AIError(f"Anthropic API error ({e.status_code}). Try again shortly.")
+    except anthropic.APIConnectionError:
+        raise AIError("Could not reach the Anthropic API. Check the internet connection.")
+    except anthropic.AnthropicError:
+        raise AIError("The Claude request failed, so the offline answer is shown instead.")
+    except Exception:  # noqa: BLE001 - network stacks raise odd things; never show a traceback
+        raise AIError("The Claude request failed unexpectedly, so the offline answer is shown instead.")
+    return _text(resp)

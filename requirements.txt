@@ -1,7 +1,10 @@
-streamlit>=1.50,<2
-pandas>=2.2
-numpy>=2.0
-plotly>=5.24
-anthropic>=2.12,<3
-openpyxl>=3.1      # .xlsx rota uploads
-tzdata>=2024.1     # time-zone data for zoneinfo on Windows / slim images
+# Pinned and tested together for Streamlit Community Cloud (Python 3.11 or 3.12) and local use.
+# numpy 2.5+ needs Python 3.12+, so stay on 2.4.x while Cloud apps may run 3.11.
+streamlit==1.67.0
+pandas==3.1.1
+numpy==2.4.6
+scipy==1.17.1      # HiGHS mixed-integer rota optimiser (scipy.optimize.milp)
+plotly==7.1.0
+anthropic==2.12.0  # imported only when an AI button is clicked
+openpyxl==3.1.5    # .xlsx rota uploads (UK rota checker)
+tzdata==2026.6     # time-zone data for zoneinfo on Windows / slim images

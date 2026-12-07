@@ -1,7 +1,8 @@
 name: Keep demo awake
 
 # Streamlit Community Cloud sleeps apps that have had no visitors for a while.
-# This opens the public demo every 6 hours and clicks "wake" if it is asleep.
+# This opens the public demo every 6 hours, clicks "wake" if it is asleep, then opens
+# India/UK x Retail/GCC once each so their caches are warm for the next visitor.
 on:
   schedule:
     - cron: "17 */6 * * *"
